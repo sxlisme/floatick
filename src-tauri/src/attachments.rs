@@ -261,10 +261,14 @@ mod tests {
     use serde_json::json;
 
     fn sandbox(test: impl FnOnce(&Path)) {
+        use std::sync::atomic::{AtomicU64, Ordering};
+        // Parallel tests can observe the same clock tick on macOS.
+        static NEXT_ID: AtomicU64 = AtomicU64::new(0);
         let dir = std::env::temp_dir().join(format!(
-            "floatick-images-{}-{}",
+            "floatick-images-{}-{}-{}",
             std::process::id(),
-            chrono::Utc::now().timestamp_nanos_opt().unwrap()
+            chrono::Utc::now().timestamp_nanos_opt().unwrap(),
+            NEXT_ID.fetch_add(1, Ordering::Relaxed)
         ));
         fs::create_dir(&dir).unwrap();
         test(&dir);
