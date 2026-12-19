@@ -6,7 +6,6 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use crate::models::{
     AppSettings, ClipboardItem, NoteItem, TagWorkspace, TodoItem, WindowPlacementState,
-    WindowPosition,
 };
 
 const ROOT_DIR_NAME: &str = ".floatick";
@@ -30,22 +29,38 @@ pub fn get_storage_dir() -> Result<PathBuf, String> {
 }
 
 pub(crate) fn atomic_save<T: serde::Serialize>(file_name: &str, data: &T) -> Result<(), String> {
-    let dir = get_storage_dir()?;
+    atomic_save_in(&get_storage_dir()?, file_name, data)
+}
+
+pub(crate) fn atomic_save_in<T: serde::Serialize>(
+    dir: &std::path::Path,
+    file_name: &str,
+    data: &T,
+) -> Result<(), String> {
+    let json_bytes = serde_json::to_vec_pretty(data)
+        .map_err(|e| format!("Serialization error for {file_name}: {e}"))?;
+    write_atomic(dir, file_name, &json_bytes)
+}
+
+pub(crate) fn write_atomic(
+    dir: &std::path::Path,
+    file_name: &str,
+    json_bytes: &[u8],
+) -> Result<(), String> {
     let target_path = dir.join(file_name);
 
     let ts = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_micros())
         .unwrap_or(0);
-    let tmp_path = dir.join(format!("{}.tmp-{}", file_name, ts));
-
-    let json_bytes = serde_json::to_vec_pretty(data)
-        .map_err(|e| format!("Serialization error for {file_name}: {e}"))?;
+    static SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let seq = SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let tmp_path = dir.join(format!("{file_name}.tmp-{ts}-{seq}"));
 
     {
         let mut file = File::create(&tmp_path)
             .map_err(|e| format!("Failed to create temp file {tmp_path:?}: {e}"))?;
-        file.write_all(&json_bytes)
+        file.write_all(json_bytes)
             .map_err(|e| format!("Failed to write to temp file: {e}"))?;
         file.sync_all()
             .map_err(|e| format!("Failed to sync temp file: {e}"))?;
@@ -176,16 +191,14 @@ pub fn load_window_state() -> Result<WindowPlacementState, String> {
     load_window_state_unlocked()
 }
 
-pub fn save_window_position(label: &str, position: WindowPosition) -> Result<(), String> {
+pub fn save_window_placement(update: WindowPlacementState) -> Result<(), String> {
     let _guard = WINDOW_STATE_LOCK
         .lock()
         .map_err(|_| "Window state lock is poisoned".to_string())?;
     let mut state = load_window_state_unlocked().unwrap_or_default();
-    match label {
-        "main" => state.main = Some(position),
-        "ball" => state.ball = Some(position),
-        _ => return Err(format!("Unknown window label: {label}")),
-    }
+    state.main = update.main.or(state.main);
+    state.ball = update.ball.or(state.ball);
+    state.main_size = update.main_size.or(state.main_size);
     atomic_save(WINDOW_STATE_FILE, &state)
 }
 

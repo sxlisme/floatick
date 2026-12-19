@@ -1,16 +1,16 @@
-use std::collections::HashMap;
+use crate::models::{WindowPlacementState, WindowPosition};
 use std::sync::{mpsc, OnceLock, RwLock};
 use std::time::Duration;
 
 use tauri::{
     menu::{Menu, MenuItem, PredefinedMenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
-    AppHandle, LogicalPosition, LogicalSize, Manager, PhysicalPosition, Position, Rect, Size,
+    AppHandle, LogicalPosition, LogicalSize, Manager, PhysicalPosition, Position, Rect,
 };
 
 pub const MAIN_WINDOW_LABEL: &str = "main";
 pub const BALL_WINDOW_LABEL: &str = "ball";
-const BASE_PANEL_WIDTH: f64 = 440.0;
+const BASE_PANEL_WIDTH: f64 = 450.0;
 const BASE_PANEL_HEIGHT: f64 = 700.0;
 const POSITION_SAVE_DELAY: Duration = Duration::from_millis(300);
 
@@ -107,13 +107,7 @@ pub fn setup_tray(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
 }
 
 static LAST_TRAY_RECT: RwLock<Option<Rect>> = RwLock::new(None);
-static POSITION_SENDER: OnceLock<mpsc::Sender<PositionUpdate>> = OnceLock::new();
-
-#[derive(Clone, Copy)]
-struct PositionUpdate {
-    label: &'static str,
-    position: PhysicalPosition<i32>,
-}
+static PLACEMENT_SENDER: OnceLock<mpsc::Sender<WindowPlacementState>> = OnceLock::new();
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct PhysicalMonitorBounds {
@@ -124,44 +118,44 @@ struct PhysicalMonitorBounds {
 }
 
 pub fn record_window_position(label: &'static str, position: PhysicalPosition<i32>) {
-    let sender = POSITION_SENDER.get_or_init(|| {
-        let (sender, receiver) = mpsc::channel::<PositionUpdate>();
+    let mut update = WindowPlacementState::default();
+    let point = Some(WindowPosition {
+        x: position.x,
+        y: position.y,
+    });
+    match label {
+        MAIN_WINDOW_LABEL => update.main = point,
+        BALL_WINDOW_LABEL => update.ball = point,
+        _ => return,
+    }
+    queue_placement(update);
+}
+
+pub fn record_main_size(size: LogicalSize<f64>) {
+    queue_placement(WindowPlacementState {
+        main_size: Some((size.width, size.height)),
+        ..Default::default()
+    });
+}
+
+fn queue_placement(update: WindowPlacementState) {
+    let sender = PLACEMENT_SENDER.get_or_init(|| {
+        let (sender, receiver) = mpsc::channel::<WindowPlacementState>();
         std::thread::spawn(move || {
-            while let Ok(first) = receiver.recv() {
-                let mut pending = HashMap::new();
-                pending.insert(first.label, first.position);
-                let disconnected = loop {
-                    match receiver.recv_timeout(POSITION_SAVE_DELAY) {
-                        Ok(update) => {
-                            pending.insert(update.label, update.position);
-                        }
-                        Err(mpsc::RecvTimeoutError::Timeout) => break false,
-                        Err(mpsc::RecvTimeoutError::Disconnected) => break true,
-                    }
-                };
-
-                for (label, position) in pending {
-                    let stored = crate::models::WindowPosition {
-                        x: position.x,
-                        y: position.y,
-                    };
-                    if let Err(error) = crate::storage::save_window_position(label, stored) {
-                        log::warn!(
-                            target: "floatick::panel",
-                            "save {label} position failed: {error}"
-                        );
-                    }
+            while let Ok(mut pending) = receiver.recv() {
+                while let Ok(next) = receiver.recv_timeout(POSITION_SAVE_DELAY) {
+                    pending.main = next.main.or(pending.main);
+                    pending.ball = next.ball.or(pending.ball);
+                    pending.main_size = next.main_size.or(pending.main_size);
                 }
-
-                if disconnected {
-                    break;
+                if let Err(error) = crate::storage::save_window_placement(pending) {
+                    log::warn!(target: "floatick::panel", "save window placement failed: {error}");
                 }
             }
         });
         sender
     });
-
-    let _ = sender.send(PositionUpdate { label, position });
+    let _ = sender.send(update);
 }
 
 pub fn update_cached_tray_rect(rect: Rect) {
@@ -217,6 +211,9 @@ fn fit_saved_position(
 }
 
 fn restore_saved_window_position(window: &tauri::WebviewWindow, label: &'static str) -> bool {
+    if window.is_maximized().unwrap_or(false) {
+        return true;
+    }
     let Ok(state) = crate::storage::load_window_state() else {
         return false;
     };
@@ -329,11 +326,10 @@ pub fn position_window_at_rect(window: &tauri::WebviewWindow, rect: Rect) {
         .map(|m| m.scale_factor())
         .unwrap_or_else(|| window.scale_factor().unwrap_or(2.0));
 
-    let scale = crate::storage::load_settings()
-        .map(|s| s.panel_scale.clamp(0.5, 1.5))
-        .unwrap_or(1.0);
-    let window_width = BASE_PANEL_WIDTH * scale;
-    let window_height = BASE_PANEL_HEIGHT * scale;
+    let LogicalSize {
+        width: window_width,
+        height: window_height,
+    } = panel_size(window);
 
     let tray_pos = rect.position.to_logical::<f64>(scale_factor);
     let tray_size = rect.size.to_logical::<f64>(scale_factor);
@@ -431,10 +427,7 @@ pub fn show_window(app_handle: &AppHandle) {
                 let scale = monitor.scale_factor();
                 let mon_pos = monitor.position().to_logical::<f64>(scale);
                 let mon_size = monitor.size().to_logical::<f64>(scale);
-                let scale = crate::storage::load_settings()
-                    .map(|s| s.panel_scale.clamp(0.5, 1.5))
-                    .unwrap_or(1.0);
-                let window_width = BASE_PANEL_WIDTH * scale;
+                let window_width = panel_size(&window).width;
                 let window_x = mon_pos.x + mon_size.width - window_width - 20.0;
                 let window_y = mon_pos.y + 36.0;
                 let _ = window
@@ -447,17 +440,11 @@ pub fn show_window(app_handle: &AppHandle) {
     }
 }
 
-pub fn resize_main_window(app_handle: &AppHandle, panel_scale: f64) -> Result<(), String> {
-    let scale = panel_scale.clamp(0.5, 1.5);
-    if let Some(window) = app_handle.get_webview_window(MAIN_WINDOW_LABEL) {
-        let width = BASE_PANEL_WIDTH * scale;
-        let height = BASE_PANEL_HEIGHT * scale;
-        window
-            .set_size(Size::Logical(LogicalSize::new(width, height)))
-            .map_err(|e| e.to_string())?;
-        constrain_window_to_visible_area(&window, None);
+fn panel_size(window: &tauri::WebviewWindow) -> LogicalSize<f64> {
+    match (window.outer_size(), window.scale_factor()) {
+        (Ok(size), Ok(scale)) => size.to_logical(scale),
+        _ => LogicalSize::new(BASE_PANEL_WIDTH, BASE_PANEL_HEIGHT),
     }
-    Ok(())
 }
 
 pub fn show_ball(app_handle: &AppHandle) {

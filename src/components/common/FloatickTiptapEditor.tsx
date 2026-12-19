@@ -1,13 +1,16 @@
+import { addColumn, addRow, selectedRect } from "@tiptap/pm/tables";
+import { chooseImages, insertImages, waitForImages } from "@/lib/markdownImages";
 import React, { useEffect, useState, useRef, useMemo } from "react";
 import { useEditor, EditorContent, Editor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
-import Image from "@tiptap/extension-image";
+import { MarkdownImage, serializeMarkdown } from "@/lib/editorMarkdown";
 import Placeholder from "@tiptap/extension-placeholder";
 import { TableKit } from "@tiptap/extension-table";
 import TaskList from "@tiptap/extension-task-list";
 import TaskItem from "@tiptap/extension-task-item";
 import { Markdown } from "tiptap-markdown";
 import {
+  Image as ImageIcon,
   TextHOne,
   TextHTwo,
   TextHThree,
@@ -169,32 +172,6 @@ interface SlashCommandItem {
   action: (editor: Editor) => void;
 }
 
-const EMPTY_EDITOR_CARET_MARKER = "\u00A0";
-
-const normalizeEditorMarkdown = (markdown: string): string => {
-  const markerRegex = new RegExp(`^${EMPTY_EDITOR_CARET_MARKER}`);
-  if (markdown === EMPTY_EDITOR_CARET_MARKER || markdown === "&nbsp;") {
-    return "";
-  }
-  if (markerRegex.test(markdown) && markdown.replace(markerRegex, "").trim().length > 0) {
-    return markdown.replace(markerRegex, "");
-  }
-  return markdown;
-};
-
-const emptyEditorContent = () => `<p>${EMPTY_EDITOR_CARET_MARKER}</p>`;
-
-const isOnlyCaretMarker = (editor: Editor): boolean => {
-  return editor.state.doc.textContent === EMPTY_EDITOR_CARET_MARKER;
-};
-
-const ensureCaretMarker = (editor: Editor): void => {
-  if (!editor.isDestroyed && editor.isEmpty) {
-    editor.commands.setContent(emptyEditorContent(), { emitUpdate: false });
-    editor.commands.focus("end");
-  }
-};
-
 const SLASH_COMMANDS: SlashCommandItem[] = [
   {
     id: "task",
@@ -203,6 +180,14 @@ const SLASH_COMMANDS: SlashCommandItem[] = [
     shortcut: "/task",
     icon: TaskIcon,
     action: (editor) => editor.chain().focus().toggleTaskList().run(),
+  },
+  {
+    id: "image",
+    label: "图片",
+    desc: "插入本地图片",
+    shortcut: "/image",
+    icon: ImageIcon,
+    action: chooseImages,
   },
   {
     id: "bullet",
@@ -313,6 +298,7 @@ const ToolbarButton: React.FC<ToolbarButtonProps> = ({
     >
       <button
         type="button"
+        aria-label={label}
         disabled={disabled}
         onMouseDown={(e) => {
           e.preventDefault(); // Retain editor focus and selection
@@ -355,7 +341,25 @@ const ToolbarDivider: React.FC = () => (
 export const EditorToolbar: React.FC<{ editor: Editor | null }> = ({ editor }) => {
   const [showMoreMenu, setShowMoreMenu] = useState(false);
 
+  const [amount, setAmount] = useState("1");
+
   if (!editor) return null;
+  const count = Number(amount);
+  const validCount = Number.isInteger(count) && count >= 1 && count <= 100;
+  const addCells = (axis: "row" | "column") => {
+    if (!validCount || !editor.isActive("table")) return;
+    // Keep all insertions relative to the same table map for a single undo step.
+    const rect = selectedRect(editor.state);
+    const tr = editor.state.tr;
+    for (let i = 0; i < count; i++) {
+      if (axis === "row") addRow(tr, rect, rect.bottom);
+      else addColumn(tr, rect, rect.right);
+    }
+    editor.view.dispatch(tr);
+    editor.commands.focus();
+    setShowMoreMenu(false);
+    setAmount("1");
+  };
 
   const isMoreActive =
     editor.isActive("blockquote") ||
@@ -366,7 +370,7 @@ export const EditorToolbar: React.FC<{ editor: Editor | null }> = ({ editor }) =
   return (
     <div className="relative flex items-center justify-between pb-2 mb-2 border-b border-[var(--color-border-panel)]/60 shrink-0 select-none">
       {/* Primary Formatting Tools */}
-      <div className="flex items-center space-x-0.5 py-0.5">
+      <div className="flex flex-wrap items-center gap-0.5 py-0.5">
         {/* Headings */}
         <ToolbarButton
           label="一级标题"
@@ -423,6 +427,10 @@ export const EditorToolbar: React.FC<{ editor: Editor | null }> = ({ editor }) =
 
         <ToolbarDivider />
 
+        <ToolbarButton label="插入图片" shortcut="/image" onClick={() => chooseImages(editor)}>
+          <ImageIcon size={14} />
+        </ToolbarButton>
+
         {/* Lists */}
         <ToolbarButton
           label="待办清单"
@@ -457,7 +465,10 @@ export const EditorToolbar: React.FC<{ editor: Editor | null }> = ({ editor }) =
             label="更多格式"
             suppressTooltip={showMoreMenu}
             isActive={isMoreActive || showMoreMenu}
-            onClick={() => setShowMoreMenu((prev) => !prev)}
+            onClick={() => {
+              setAmount("1");
+              setShowMoreMenu((prev) => !prev);
+            }}
           >
             <DotsThree size={16} weight="bold" />
           </ToolbarButton>
@@ -473,7 +484,7 @@ export const EditorToolbar: React.FC<{ editor: Editor | null }> = ({ editor }) =
                 }}
               />
               <div
-                className="absolute right-0 top-full mt-1.5 z-50 w-44 bg-[var(--color-bg-drawer)] rounded-xl shadow-2xl border border-[var(--color-border-drawer)] p-1 backdrop-blur-xl animate-in fade-in zoom-in-95 duration-100 select-none"
+                className="absolute right-0 top-full mt-1.5 z-50 w-48 max-h-[min(44vh,420px)] overflow-y-auto bg-[var(--color-bg-drawer)] rounded-xl shadow-2xl border border-[var(--color-border-drawer)] p-1 backdrop-blur-xl animate-in fade-in zoom-in-95 duration-100 select-none"
                 onClick={(e) => e.stopPropagation()}
               >
                 <div className="px-2.5 pt-1 pb-1 text-[11px] font-medium text-[var(--color-text-subtle)]">
@@ -582,13 +593,21 @@ export const EditorToolbar: React.FC<{ editor: Editor | null }> = ({ editor }) =
                     <div className="px-2.5 pt-1 pb-1 text-[11px] font-medium text-[var(--color-text-subtle)]">
                       表格操作
                     </div>
+                    <label className="flex items-center justify-between px-2 py-1 text-xs">
+                      添加数量
+                      <input
+                        type="number" min="1" max="100" step="1"
+                        aria-label="添加数量" value={amount}
+                        onChange={event => setAmount(event.target.value)}
+                        className="w-20 rounded border border-[var(--color-border-panel)] px-2 py-1 invalid:border-red-500"
+                      />
+                    </label>
+                    {!validCount && <p className="px-2 text-xs text-red-500">请输入 1–100 的整数</p>}
                     <button
                       type="button"
                       onMouseDown={(e) => e.preventDefault()}
-                      onClick={() => {
-                        editor.chain().focus().addRowAfter().run();
-                        setShowMoreMenu(false);
-                      }}
+                      disabled={!validCount}
+                      onClick={() => addCells("row")}
                       className="w-full px-2 py-1.5 rounded-lg flex items-center space-x-2 text-left transition-colors cursor-pointer text-[var(--color-text-primary)] hover:bg-black/[0.03] dark:hover:bg-white/[0.04]"
                     >
                       <Plus size={14} className="text-[var(--color-text-subtle)]" />
@@ -597,10 +616,8 @@ export const EditorToolbar: React.FC<{ editor: Editor | null }> = ({ editor }) =
                     <button
                       type="button"
                       onMouseDown={(e) => e.preventDefault()}
-                      onClick={() => {
-                        editor.chain().focus().addColumnAfter().run();
-                        setShowMoreMenu(false);
-                      }}
+                      disabled={!validCount}
+                      onClick={() => addCells("column")}
                       className="w-full px-2 py-1.5 rounded-lg flex items-center space-x-2 text-left transition-colors cursor-pointer text-[var(--color-text-primary)] hover:bg-black/[0.03] dark:hover:bg-white/[0.04]"
                     >
                       <Plus size={14} className="text-[var(--color-text-subtle)]" />
@@ -691,7 +708,7 @@ export const EditorToolbar: React.FC<{ editor: Editor | null }> = ({ editor }) =
 };
 
 export interface FloatickEditorHandle {
-  getMarkdown: () => string;
+  getMarkdown: () => Promise<string>;
   setMarkdown: (content: string) => void;
   focus: () => void;
 }
@@ -716,7 +733,7 @@ export const FloatickTiptapEditor: React.FC<FloatickTiptapEditorProps> = ({
   const containerRef = useRef<HTMLDivElement>(null);
   const menuListRef = useRef<HTMLDivElement>(null);
   const itemRefs = useRef<(HTMLButtonElement | null)[]>([]);
-  const isRemovingCaretMarkerRef = useRef(false);
+  const lastMarkdown = useRef(initialContent);
 
   const [, setSelectionTick] = useState(0);
 
@@ -779,11 +796,12 @@ export const FloatickTiptapEditor: React.FC<FloatickTiptapEditorProps> = ({
           linkOnPaste: true,
         },
       }),
-      Image.configure({
-        allowBase64: false,
+      MarkdownImage.configure({
+        allowBase64: true,
+        inline: true,
       }),
       Placeholder.configure({
-        placeholder: " ",
+        placeholder: "输入 / 插入模块，或直接粘贴图片",
         showOnlyWhenEditable: true,
       }),
       TableKit.configure({
@@ -802,21 +820,28 @@ export const FloatickTiptapEditor: React.FC<FloatickTiptapEditorProps> = ({
         transformCopiedText: true,
       }),
     ],
-    content: initialContent || emptyEditorContent(),
+    content: initialContent,
     editorProps: {
       attributes: {
         class: "tiptap focus:outline-none min-h-[160px] pb-12",
         spellcheck: "false",
       },
+      handlePaste: (_view, event) => {
+        const files = Array.from(event.clipboardData?.files ?? []).filter(file => file.type.startsWith("image/"));
+        if (!editor || !files.length) return false;
+        void insertImages(editor, files);
+        return true;
+      },
+      handleDrop: (view, event, _slice, moved) => {
+        const files = Array.from(event.dataTransfer?.files ?? []);
+        if (moved || !editor || !files.length) return false;
+        const target = view.posAtCoords({ left: event.clientX, top: event.clientY });
+        void insertImages(editor, files, target?.pos);
+        return true;
+      },
       handleKeyDown: (_view, event) => {
         if (event.isComposing || (event as any).keyCode === 229) {
           return false;
-        }
-
-        if ((event.key === "Backspace" || event.key === "Delete") && editor && isOnlyCaretMarker(editor)) {
-          event.preventDefault();
-          editor.commands.focus("end");
-          return true;
         }
 
         // If slash menu is active, intercept navigation keys before ProseMirror
@@ -863,15 +888,6 @@ export const FloatickTiptapEditor: React.FC<FloatickTiptapEditorProps> = ({
         return false;
       },
     },
-    onCreate: ({ editor }) => {
-      if (!initialContent.trim()) {
-        window.requestAnimationFrame(() => {
-          if (!editor.isDestroyed) {
-            editor.commands.setContent(emptyEditorContent(), { emitUpdate: false });
-          }
-        });
-      }
-    },
     onUpdate: ({ editor }) => {
       const { from } = editor.state.selection;
       const textBefore = editor.state.doc.textBetween(Math.max(0, from - 24), from, "\n");
@@ -913,21 +929,9 @@ export const FloatickTiptapEditor: React.FC<FloatickTiptapEditorProps> = ({
         }
       }
 
-      const md = (editor.storage as any).markdown?.getMarkdown?.() ?? "";
-      const normalizedMd = normalizeEditorMarkdown(md);
-
-      const textContent = editor.state.doc.textContent;
-      if (!textContent) {
-        window.requestAnimationFrame(() => ensureCaretMarker(editor));
-      }
-
-      if (!isRemovingCaretMarkerRef.current && textContent.startsWith(EMPTY_EDITOR_CARET_MARKER) && textContent.length > 1) {
-        isRemovingCaretMarkerRef.current = true;
-        editor.chain().deleteRange({ from: 1, to: 2 }).run();
-        isRemovingCaretMarkerRef.current = false;
-      }
-
-      onChange?.(normalizedMd);
+      const md = serializeMarkdown(editor);
+      lastMarkdown.current = md;
+      onChange?.(md);
     },
     onSelectionUpdate: () => {
       setSelectionTick((t) => t + 1);
@@ -952,8 +956,9 @@ export const FloatickTiptapEditor: React.FC<FloatickTiptapEditorProps> = ({
   }, [showSlashMenu, slashMenuIndex]);
 
   useEffect(() => {
-    if (editor && !editor.isDestroyed && editor.isEmpty) {
-      editor.commands.setContent(initialContent || emptyEditorContent(), { emitUpdate: false });
+    if (editor && !editor.isDestroyed && initialContent !== lastMarkdown.current) {
+      lastMarkdown.current = initialContent;
+      editor.commands.setContent(initialContent, { emitUpdate: false });
     }
   }, [editor, initialContent]);
 
@@ -978,14 +983,14 @@ export const FloatickTiptapEditor: React.FC<FloatickTiptapEditorProps> = ({
   useEffect(() => {
     if (!editorRef) return;
     editorRef.current = {
-      getMarkdown: () => {
+      getMarkdown: async () => {
         if (!editor) return "";
-        const md = (editor.storage as any).markdown?.getMarkdown?.() ?? "";
-        return normalizeEditorMarkdown(md);
+        await waitForImages(editor);
+        return serializeMarkdown(editor);
       },
       setMarkdown: (content: string) => {
         if (!editor) return;
-        editor.commands.setContent(content || emptyEditorContent(), { emitUpdate: false });
+        editor.commands.setContent(content, { emitUpdate: false });
       },
       focus: () => {
         editor?.commands.focus();

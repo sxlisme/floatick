@@ -8,6 +8,8 @@
   ],
   "permissions": [
     "core:default",
+    "core:window:allow-toggle-maximize",
+    "core:window:allow-start-resize-dragging",
     "opener:default",
     "autostart:default",
     "dialog:allow-open"

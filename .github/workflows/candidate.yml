@@ -274,6 +274,11 @@ jobs:
           WINDOWS_INSTALLER_PATH: ${{ runner.temp }}/windows-artifacts/Floatick-${{ steps.version.outputs.app_version }}-windows-x64-setup.exe
         shell: bash
         run: |
+          notes_args=()
+          if [[ -f ".github/release-notes/$APP_VERSION.md" ]]; then
+            notes_args=(--notes-file ".github/release-notes/$APP_VERSION.md")
+          fi
+
           release_exists=false
           if gh release view "$CANDIDATE_TAG" >/dev/null 2>&1; then
             is_draft=$(gh release view "$CANDIDATE_TAG" \
@@ -291,6 +296,7 @@ jobs:
 
           if [[ "$release_exists" == "true" ]]; then
             gh release edit "$CANDIDATE_TAG" \
+              "${notes_args[@]}" \
               --draft \
               --target "$GITHUB_SHA" \
               --title "$PRODUCT_NAME v$APP_VERSION — Candidate"
@@ -303,6 +309,7 @@ jobs:
               --clobber
           else
             gh release create "$CANDIDATE_TAG" \
+              "${notes_args[@]}" \
               "$DMG_PATH#$DMG_NAME" \
               "$DMG_PATH.sha256#$DMG_NAME.sha256" \
               "$MANIFEST_PATH#$MANIFEST_NAME" \

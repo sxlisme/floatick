@@ -114,11 +114,6 @@ pub fn set_auto_hide_suspended(suspended: bool) {
 }
 
 #[tauri::command]
-pub fn set_window_scale(app_handle: AppHandle, panel_scale: f64) -> Result<(), String> {
-    crate::tray::resize_main_window(&app_handle, panel_scale)
-}
-
-#[tauri::command]
 pub fn apply_presentation_mode(app_handle: AppHandle, presentation_mode: String) {
     crate::tray::apply_presentation_mode(&app_handle, &presentation_mode);
 }
@@ -197,4 +192,42 @@ pub fn set_autostart_enabled(app_handle: AppHandle, enabled: bool) -> Result<(),
 #[tauri::command]
 pub fn quit_app(app_handle: AppHandle) {
     app_handle.exit(0);
+}
+
+#[tauri::command]
+pub async fn export_document(
+    window: WebviewWindow,
+    request: tauri::ipc::Request<'_>,
+) -> Result<(), String> {
+    use tauri_plugin_dialog::DialogExt;
+
+    let encoded = request
+        .headers()
+        .get("x-filename")
+        .and_then(|value| value.to_str().ok())
+        .ok_or("Missing filename")?;
+    let name = url::form_urlencoded::parse(encoded.as_bytes())
+        .next()
+        .ok_or("Invalid filename")?
+        .0
+        .into_owned();
+    let (_, ext) = name.rsplit_once('.').ok_or("Missing extension")?;
+    if name.contains(['/', '\\', ':']) || !matches!(ext, "md" | "zip" | "pdf") {
+        return Err("Invalid export name".into());
+    }
+    let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else {
+        return Err("Expected binary data".into());
+    };
+    let target = window
+        .dialog()
+        .file()
+        .set_parent(&window)
+        .add_filter(ext.to_uppercase(), &[ext])
+        .set_file_name(&name)
+        .blocking_save_file();
+    if let Some(target) = target {
+        let path = target.into_path().map_err(|err| err.to_string())?;
+        std::fs::write(path, bytes).map_err(|err| err.to_string())?;
+    }
+    Ok(())
 }

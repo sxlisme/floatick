@@ -40,7 +40,7 @@
     </td>
     <td width="50%" align="center">
       <img src="./docs/assets/screenshots/floatick-settings-view.png" alt="Floatick appearance and behavior settings" />
-      <br /><sub>Appearance, presentation mode, scaling, and background limits</sub>
+      <br /><sub>Appearance, presentation mode, and background limits</sub>
     </td>
   </tr>
 </table>
@@ -55,6 +55,9 @@ Floatick stays in the macOS menu bar or Windows notification area and opens as a
 - Add deadlines and reminders while keeping completed work available in the archive.
 - Write with a TipTap-based Markdown editor that supports headings, lists, task lists, links, quotes, code, images, and tables.
 - Paste GitHub Flavored Markdown tables, use the formatting toolbar, or type `/` to insert common blocks.
+- Insert images with the toolbar, `/image`, paste, or drag and drop. Add multiple images to a table cell and click a thumbnail to see the original.
+- In a table, open More formatting to add 1–100 rows below or columns to the right.
+- Export a todo or note as PDF or Markdown from the reader or editor. Markdown with images comes in a ZIP. Keep the extracted `images/` folder beside the Markdown file.
 - Preview rendered Markdown and copy todo content as Markdown.
 
 ### Clipboard history
@@ -67,7 +70,8 @@ Floatick stays in the macOS menu bar or Windows notification area and opens as a
 
 - Use a persistent panel, persistent floating ball, or transient tray panel.
 - Remembers the last valid panel and floating-ball positions across launches.
-- Supports window pinning, 50%-150% panel scaling, launch at login, light/dark/system themes, and Chinese/English UI.
+- Drag the header to move the window or drag an edge or corner to resize it down to 450 × 700. Maximize and restore from the main view, reader, or editor. The app remembers the restored size across launches.
+- Supports window pinning, launch at login, light/dark/system themes, and Chinese/English UI.
 - Runs as a single app instance; launching Floatick again brings the existing window to the foreground.
 
 ### Extensions
@@ -105,17 +109,23 @@ On macOS, if Gatekeeper blocks the first launch, open **System Settings → Priv
 
 ## Local Data and Privacy
 
-Floatick stores its own data as readable JSON under `~/.floatick`:
+Floatick stores data and attachments under `~/.floatick`.
 
 | Path | Purpose |
 | --- | --- |
 | `todos.json` | Todos, completion state, deadlines, reminders, and archives |
 | `notes.json` | Notes and note metadata |
+| `assets/images/` | Original images shared across todos and notes, deduplicated by content |
+| `assets/thumbnails/` | Regenerable thumbnail cache |
+| `backups/` | JSON snapshots taken before migrating embedded images |
+| `unused-images.json` | Dates when attachments were first found to be unreferenced |
 | `tags.json` | Shared todo and note tags |
 | `clipboard.json` | Plain-text clipboard history and favorites |
 | `settings.json` | Appearance and behavior preferences |
-| `window-state.json` | Saved panel and floating-ball positions |
+| `window-state.json` | Panel size and saved panel and floating-ball positions |
 | `extensions.json` and `extensions/` | Extension registry and imported local files |
+
+**Quit Floatick and copy the entire `~/.floatick` directory when backing up or moving devices.** Todos and notes reference images by relative path. At startup Floatick checks both collections and removes an image only if it is still unreferenced at least seven days after the first check that found it unused. Migration backups may contain old images.
 
 Floatick does not require an account and does not include cloud sync. Imported local extensions stay on the device. URL extensions are web pages and may communicate with their own servers according to those pages' behavior.
 

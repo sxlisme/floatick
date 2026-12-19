@@ -8,7 +8,6 @@ import {
   Copy,
   Check,
   SignOut,
-  ArrowCounterClockwise,
   Minus,
   Plus,
 } from "@phosphor-icons/react";
@@ -57,7 +56,6 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
   const updateLanguage = useSettingsStore((s) => s.updateLanguage);
   const updateAlwaysOnTop = useSettingsStore((s) => s.updateAlwaysOnTop);
   const updatePresentationMode = useSettingsStore((s) => s.updatePresentationMode);
-  const updatePanelScale = useSettingsStore((s) => s.updatePanelScale);
   const updateExtensionBackgroundLimit = useSettingsStore(
     (s) => s.updateExtensionBackgroundLimit
   );
@@ -65,7 +63,6 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
   const [autostart, setAutostart] = useState(false);
   const [copiedPath, setCopiedPath] = useState(false);
   const [storagePath, setStoragePath] = useState("~/.floatick");
-  const [panelScaleDraft, setPanelScaleDraft] = useState(settings.panelScale);
   const [lastExtensionBackgroundLimit, setLastExtensionBackgroundLimit] = useState(
     Math.max(1, settings.extensionBackgroundLimit)
   );
@@ -74,9 +71,8 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
     if (isOpen) {
       api.isAutostartEnabled().then(setAutostart).catch(() => {});
       api.getStoragePath().then(setStoragePath).catch(() => {});
-      setPanelScaleDraft(settings.panelScale);
     }
-  }, [isOpen, settings.panelScale]);
+  }, [isOpen]);
 
   useEffect(() => {
     if (settings.extensionBackgroundLimit > 0) {
@@ -104,21 +100,6 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
 
   const handleQuit = async () => {
     await api.quitApp();
-  };
-
-  const commitPanelScale = async (value = panelScaleDraft) => {
-    const next = Math.min(1.5, Math.max(0.5, Number(value.toFixed(2))));
-    setPanelScaleDraft(next);
-    if (next !== settings.panelScale) {
-      await updatePanelScale(next);
-    }
-  };
-
-  const handleResetPanelScale = async () => {
-    setPanelScaleDraft(1);
-    if (settings.panelScale !== 1) {
-      await updatePanelScale(1);
-    }
   };
 
   const setExtensionBackgroundLimit = async (value: number) => {
@@ -329,46 +310,6 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                     </button>
                   );
                 })}
-              </div>
-            </div>
-
-            {/* Panel Scale */}
-            <div className="px-3.5 py-2.5 min-h-[60px]">
-              <div className="flex items-center justify-between gap-3 mb-2">
-                <span className="text-[13px] text-[var(--color-text-primary)]">
-                  {t("panelScaleLabel")}
-                </span>
-                <div className="flex items-center gap-2">
-                  <span className="min-w-[42px] text-right text-[12px] font-mono text-[var(--color-text-subtle)]">
-                    {Math.round(panelScaleDraft * 100)}%
-                  </span>
-                  <Tooltip content={t("resetPanelScale")}>
-                    <button
-                      type="button"
-                      onClick={handleResetPanelScale}
-                      className="w-7 h-7 rounded-[8px] flex items-center justify-center text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)] hover:bg-[var(--color-hover-overlay)] tactile-btn cursor-pointer"
-                    >
-                      <ArrowCounterClockwise size={15} weight="bold" />
-                    </button>
-                  </Tooltip>
-                </div>
-              </div>
-              <input
-                type="range"
-                min={0.5}
-                max={1.5}
-                step={0.01}
-                value={panelScaleDraft}
-                onChange={(event) => setPanelScaleDraft(Number(event.target.value))}
-                onMouseUp={() => commitPanelScale()}
-                onTouchEnd={() => commitPanelScale()}
-                onKeyUp={() => commitPanelScale()}
-                onBlur={() => commitPanelScale()}
-                className="w-full accent-[var(--color-teal-primary)] cursor-pointer"
-              />
-              <div className="mt-1 flex justify-between text-[10.5px] font-mono text-[var(--color-text-subtle)]">
-                <span>50%</span>
-                <span>150%</span>
               </div>
             </div>
           </div>

@@ -1,4 +1,9 @@
 {
+  "maximizeWindow": "最大化",
+  "restoreWindow": "还原窗口",
+  "exportFile": "导出",
+  "exportError": "导出失败",
+  "zipHint": "含图片时自动打包为 ZIP",
   "appName": "Floatick",
   "todos": "待办",
   "notes": "便签",
@@ -180,8 +185,6 @@
   "presentationPanelPersistent": "悬浮窗常驻",
   "presentationBallPersistent": "悬浮球常驻",
   "presentationTransient": "临时展示",
-  "panelScaleLabel": "悬浮窗缩放",
-  "resetPanelScale": "重置缩放",
   "startupSectionTitle": "通用与启动",
   "openAtLoginLabel": "开机自动启动",
   "openAtLoginDesc": "登录系统后在后台就绪",

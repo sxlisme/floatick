@@ -1,3 +1,4 @@
+import { imagePreview } from "@/lib/markdownImages";
 import React from "react";
 import { useTranslation } from "react-i18next";
 import { PushPin, Archive, Trash, PencilSimple } from "@phosphor-icons/react";
@@ -45,7 +46,7 @@ export const NoteItemRow: React.FC<NoteItemRowProps> = ({ note, onView, onEdit }
       {/* Snippet */}
       {note.content && (
         <p className="mt-1 text-[12.5px] text-[var(--color-text-secondary)] line-clamp-2 leading-normal font-sans">
-          {note.content}
+          {imagePreview(note.content)}
         </p>
       )}
 

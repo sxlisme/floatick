@@ -1,7 +1,22 @@
+import { attachmentPath, imageUrl, showOriginal } from "@/lib/attachments";
+import { embeddedImage } from "@/lib/markdownImages";
 import React from "react";
 import { useTranslation } from "react-i18next";
-import Markdown from "react-markdown";
+import Markdown, { defaultUrlTransform } from "react-markdown";
 import remarkGfm from "remark-gfm";
+import type { fromMarkdown } from "mdast-util-from-markdown";
+import { visit } from "unist-util-visit";
+
+// Only allow the line break emitted by the table serializer, never arbitrary HTML.
+function tableBreaks() {
+  return (tree: ReturnType<typeof fromMarkdown>) => {
+    visit(tree, "html", (node, index, parent) => {
+      if (parent && index !== undefined && String(parent.type) === "tableCell" && /^<br\s*\/?>$/i.test(node.value)) {
+        parent.children[index] = { type: "break" };
+      }
+    });
+  };
+}
 
 interface FloatickMarkdownProps {
   content: string;
@@ -26,9 +41,14 @@ export const FloatickMarkdown: React.FC<FloatickMarkdownProps> = ({
   }
 
   return (
-    <div className={`text-[13.5px] leading-[1.65] font-sans text-[var(--color-text-primary)] select-text ${className}`}>
+    <div className={`markdown-preview text-[13.5px] leading-[1.65] font-sans text-[var(--color-text-primary)] select-text ${className}`}>
       <Markdown
-        remarkPlugins={[remarkGfm]}
+        urlTransform={(url, key, node) =>
+          node.tagName === "img" && key === "src" && embeddedImage.test(url)
+            ? url
+            : defaultUrlTransform(url)
+        }
+        remarkPlugins={[remarkGfm, tableBreaks]}
         components={{
           h1: ({ children }) => (
             <h1 className="text-[17px] font-bold text-[var(--color-text-primary)] mt-3.5 mb-2 pb-1 border-b border-[var(--color-border-panel)] tracking-tight">
@@ -60,8 +80,8 @@ export const FloatickMarkdown: React.FC<FloatickMarkdownProps> = ({
               {children}
             </ol>
           ),
-          li: ({ children }) => (
-            <li className="text-[13.5px] leading-relaxed">{children}</li>
+          li: ({ children, className }) => (
+            <li className={`text-[13.5px] leading-relaxed ${className ?? ""}`}>{children}</li>
           ),
           blockquote: ({ children }) => (
             <blockquote className="border-l-[3px] border-[var(--color-teal-primary)] bg-[var(--color-teal-tint)] px-3.5 py-2 rounded-r-lg my-2.5 text-[13px] italic text-[var(--color-text-secondary)]">
@@ -100,7 +120,10 @@ export const FloatickMarkdown: React.FC<FloatickMarkdownProps> = ({
           hr: () => <hr className="my-3.5 border-[var(--color-border-panel)]" />,
           img: ({ src, alt }) => (
             <img
-              src={src}
+              src={src ? imageUrl(src, true) : undefined}
+              decoding="async"
+              onClick={src && attachmentPath.test(src) ? () => showOriginal(src, alt ?? "") : undefined}
+              style={src && attachmentPath.test(src) ? { cursor: "zoom-in" } : undefined}
               alt={alt || ""}
               loading="lazy"
               className="block max-w-full h-auto my-2.5 rounded-md border border-[var(--color-border-panel)]"

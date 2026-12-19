@@ -13,10 +13,6 @@ fn default_presentation_mode() -> String {
     "transient".to_string()
 }
 
-fn default_panel_scale() -> f64 {
-    1.0
-}
-
 fn default_extension_background_limit() -> u32 {
     3
 }
@@ -119,8 +115,6 @@ pub struct AppSettings {
     pub collapse_when_clicking_outside: bool,
     #[serde(default = "default_presentation_mode")]
     pub presentation_mode: String,
-    #[serde(default = "default_panel_scale")]
-    pub panel_scale: f64,
     #[serde(default = "default_extension_background_limit")]
     pub extension_background_limit: u32,
 }
@@ -133,7 +127,6 @@ impl Default for AppSettings {
             always_on_top: true,
             collapse_when_clicking_outside: true,
             presentation_mode: default_presentation_mode(),
-            panel_scale: 1.0,
             extension_background_limit: default_extension_background_limit(),
         }
     }
@@ -164,4 +157,6 @@ pub struct WindowPlacementState {
     pub main: Option<WindowPosition>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ball: Option<WindowPosition>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub main_size: Option<(f64, f64)>,
 }

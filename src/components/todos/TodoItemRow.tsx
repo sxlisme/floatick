@@ -1,3 +1,4 @@
+import { imagePreview } from "@/lib/markdownImages";
 import React, { useState, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import {
@@ -47,8 +48,8 @@ export const TodoItemRow: React.FC<TodoItemRowProps> = ({
 
   const isCompleted = !!todo.completedAt;
   const isArchived = !!todo.archivedAt;
-  const detailPreview = todo.content
-    ?.replace(/<[^>]*>/g, " ")
+  const detailPreview = imagePreview(todo.content ?? "")
+    .replace(/<[^>]*>/g, " ")
     .replace(/[#*_`~>\-[\]]/g, "")
     .replace(/\s+/g, " ")
     .trim();

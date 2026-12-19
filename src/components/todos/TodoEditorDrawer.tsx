@@ -1,3 +1,6 @@
+import { MaximizeButton } from "@/components/common/MaximizeButton";
+import { ExportButton } from "@/components/common/ExportButton";
+import { api } from "@/lib/api";
 import React, { useState, useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import {
@@ -119,19 +122,19 @@ export const TodoEditorDrawer: React.FC<TodoEditorDrawerProps> = ({
 
   const handleSave = async () => {
     if (isSavingRef.current) return;
-    const trimmedTitle = title.trim();
-    const currentMarkdown = editorHandleRef.current?.getMarkdown() ?? content;
-    const trimmedContent = currentMarkdown.trim();
-
-    if (!trimmedTitle && !trimmedContent) {
-      onClose();
-      return;
-    }
-
-    const finalTitle = trimmedTitle || t("untitledTodo");
-
     isSavingRef.current = true;
     try {
+      const trimmedTitle = title.trim();
+      const currentMarkdown = (await editorHandleRef.current?.getMarkdown()) ?? content;
+      const trimmedContent = currentMarkdown.trim();
+
+      if (!trimmedTitle && !trimmedContent) {
+        onClose();
+        return;
+      }
+
+      const finalTitle = trimmedTitle || t("untitledTodo");
+
       if (isCreate) {
         const newTodo = await addTodo(finalTitle, trimmedContent);
         if (dueAt) {
@@ -169,9 +172,16 @@ export const TodoEditorDrawer: React.FC<TodoEditorDrawerProps> = ({
   return (
     <div className="absolute inset-0 z-50 bg-[var(--color-bg-panel)] text-[var(--color-text-primary)] flex flex-col animate-in fade-in duration-150">
       {/* Top Header Bar */}
-      <div className="h-12 px-5 border-b border-[var(--color-border-panel)] flex items-center justify-between shrink-0 bg-[var(--color-bg-panel)]">
-        <div className="flex items-center space-x-2">
-          <span className="text-[14px] font-semibold text-[var(--color-text-primary)] tracking-tight">
+      <div
+        onMouseDown={(event) => {
+          if (event.button === 0 && !(event.target as Element).closest("button")) {
+            void api.startWindowDrag();
+          }
+        }}
+        className="select-none cursor-grab active:cursor-grabbing h-12 px-5 border-b border-[var(--color-border-panel)] flex items-center justify-between shrink-0 bg-[var(--color-bg-panel)]"
+      >
+        <div className="flex items-center space-x-2 min-w-0">
+          <span className="truncate text-[14px] font-semibold text-[var(--color-text-primary)] tracking-tight">
             {isCreate
               ? t("newTodoDrawerTitle")
               : mode === "view"
@@ -210,15 +220,19 @@ export const TodoEditorDrawer: React.FC<TodoEditorDrawerProps> = ({
           )}
         </div>
 
-        <Tooltip content={t("escToClose")}>
-          <button
-            type="button"
-            onClick={onClose}
-            className="w-7 h-7 rounded-lg flex items-center justify-center text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)] hover:bg-[var(--color-hover-overlay)] transition-colors tactile-btn cursor-pointer"
-          >
-            <X size={16} weight="bold" />
-          </button>
-        </Tooltip>
+        <div className="flex items-center shrink-0">
+          <ExportButton title={title} content={content} />
+          <MaximizeButton />
+          <Tooltip content={t("escToClose")}>
+            <button
+              type="button"
+              onClick={onClose}
+              className="w-7 h-7 rounded-lg flex items-center justify-center text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)] hover:bg-[var(--color-hover-overlay)] transition-colors tactile-btn cursor-pointer"
+            >
+              <X size={16} weight="bold" />
+            </button>
+          </Tooltip>
+        </div>
       </div>
 
       {/* Main Content Area */}

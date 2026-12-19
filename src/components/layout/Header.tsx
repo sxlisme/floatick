@@ -1,3 +1,4 @@
+import { MaximizeButton } from "@/components/common/MaximizeButton";
 import React, { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
@@ -285,6 +286,8 @@ export const Header: React.FC<HeaderProps> = ({
             <GearSix size={18} />
           </button>
         </Tooltip>
+
+        <MaximizeButton />
 
         {/* Collapse */}
         <Tooltip content={t("escToClose")}>

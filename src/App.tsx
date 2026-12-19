@@ -1,3 +1,5 @@
+import { MaximizedContext, useMaximized } from "@/components/common/MaximizeButton";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import React, { useEffect, useRef, useState } from "react";
 import { Header } from "@/components/layout/Header";
 import { ContentSwitcher } from "@/components/layout/ContentSwitcher";
@@ -37,6 +39,7 @@ const enforceExtensionBackgroundLimit = (
 
 export const App: React.FC = () => {
   const [windowLabel, setWindowLabel] = useState<"main" | "ball" | null>(null);
+  const maximized = useMaximized(windowLabel === "main");
   const [activeTab, setActiveTab] = useState<MainTab>("todos");
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [isExtensionSettingsOpen, setIsExtensionSettingsOpen] = useState(false);
@@ -310,13 +313,13 @@ export const App: React.FC = () => {
   }
 
   return (
+    <MaximizedContext.Provider value={maximized}>
     <div
       className="w-full h-full flex flex-col items-center justify-center select-none bg-transparent font-sans"
     >
-      {/* Refined Floatick Panel Surface */}
       <div
         className={`w-full h-full flex flex-col ${
-          isScreenshotMode ? "rounded-[16px]" : "rounded-[14px]"
+          maximized ? "" : isScreenshotMode ? "rounded-[16px]" : "rounded-[14px]"
         } overflow-hidden floatick-panel relative`}
       >
         {/* Panel Header */}
@@ -403,6 +406,34 @@ export const App: React.FC = () => {
           onClose={() => setIsTagDrawerOpen(false)}
         />
       </div>
+      {!maximized && <WindowResizeHandles />}
     </div>
+    </MaximizedContext.Provider>
   );
 };
+
+const resizeHandles = [
+  ["North", "top-0 inset-x-4 h-[5px] cursor-ns-resize"],
+  ["South", "bottom-0 inset-x-4 h-[5px] cursor-ns-resize"],
+  ["West", "left-0 inset-y-4 w-[5px] cursor-ew-resize"],
+  ["East", "right-0 inset-y-4 w-[5px] cursor-ew-resize"],
+  ["NorthWest", "top-0 left-0 size-4 cursor-nwse-resize"],
+  ["NorthEast", "top-0 right-0 size-4 cursor-nesw-resize"],
+  ["SouthWest", "bottom-0 left-0 size-4 cursor-nesw-resize"],
+  ["SouthEast", "bottom-0 right-0 size-4 cursor-nwse-resize"],
+] as const;
+
+function WindowResizeHandles() {
+  return resizeHandles.map(([direction, classes]) => (
+    <div
+      key={direction}
+      aria-hidden="true"
+      className={"fixed z-[9999] " + classes}
+      onMouseDown={(event) => {
+        if (event.button !== 0 || !("__TAURI_INTERNALS__" in window)) return;
+        event.preventDefault();
+        void getCurrentWindow().startResizeDragging(direction);
+      }}
+    />
+  ));
+}

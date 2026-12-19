@@ -1,4 +1,9 @@
 {
+  "maximizeWindow": "Maximize",
+  "restoreWindow": "Restore window",
+  "exportFile": "Export",
+  "exportError": "Export failed",
+  "zipHint": "Images are bundled in a ZIP",
   "appName": "Floatick",
   "todos": "Todos",
   "notes": "Notes",
@@ -180,8 +185,6 @@
   "presentationPanelPersistent": "Panel always on",
   "presentationBallPersistent": "Ball always on",
   "presentationTransient": "Temporary",
-  "panelScaleLabel": "Panel scale",
-  "resetPanelScale": "Reset scale",
   "startupSectionTitle": "General & Startup",
   "openAtLoginLabel": "Launch at login",
   "openAtLoginDesc": "Start Floatick silently upon login",
